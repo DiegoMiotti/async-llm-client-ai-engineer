@@ -209,7 +209,7 @@ class OpenAIClient(BaseLLMClient):
         retry_base_delay: float = 0.5,
         timeout: float = 30.0,
     ) -> None:
-        resolved_model = model or os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
+        resolved_model = model or os.getenv("OPENAI_MODEL") or "gpt-6-luna"
         super().__init__(
             model=resolved_model,
             max_retries=max_retries,
@@ -334,7 +334,7 @@ class AnthropicClient(BaseLLMClient):
         retry_base_delay: float = 0.5,
         timeout: float = 30.0,
     ) -> None:
-        resolved_model = model or os.getenv("ANTHROPIC_MODEL") or "claude-haiku-4-5"
+        resolved_model = model or os.getenv("ANTHROPIC_MODEL") or "claude-haiku-5-5"
         super().__init__(
             model=resolved_model,
             max_retries=max_retries,
@@ -379,8 +379,8 @@ class AnthropicClient(BaseLLMClient):
         self,
         validated_messages: list[ChatMessage],
         validated_config: ModelConfig,
-    ) -> tuple[str, list[dict[str, str]], dict[str, str], float, int]:
-        """Adapta mensajes `system` y el rango de temperatura [0.0, 1.0] para Anthropic."""
+    ) -> tuple[str, list[dict[str, str]], dict[str, str], int]:
+        """Adapta mensajes `system` y omite `temperature` por compatibilidad con Anthropic."""
         system_parts = [msg.content for msg in validated_messages if msg.role == "system"]
         chat_messages = [
             {"role": msg.role, "content": msg.content}
@@ -394,12 +394,10 @@ class AnthropicClient(BaseLLMClient):
 
         target_model = validated_config.model or self.model
         system_kwargs = {"system": "\n\n".join(system_parts)} if system_parts else {}
-        clamped_temperature = min(validated_config.temperature, 1.0)
         return (
             target_model,
             chat_messages,
             system_kwargs,
-            clamped_temperature,
             validated_config.max_tokens,
         )
 
@@ -409,8 +407,8 @@ class AnthropicClient(BaseLLMClient):
         config: ModelConfig | dict[str, Any] | None = None,
     ) -> str:
         validated_messages, validated_config = self._prepare_request(messages, config)
-        target_model, chat_messages, system_kwargs, temperature, max_tokens = (
-            self._build_payload(validated_messages, validated_config)
+        target_model, chat_messages, system_kwargs, max_tokens = self._build_payload(
+            validated_messages, validated_config
         )
         if self._has_missing_credentials():
             return self._missing_credentials_message()
@@ -419,10 +417,11 @@ class AnthropicClient(BaseLLMClient):
         assert client is not None
 
         async def _call() -> str:
+            # Modelos actuales de Anthropic (p. ej. claude-haiku-5-5) rechazan `temperature` (HTTP 400);
+            # ModelConfig sigue validando `temperature` en [0.0, 2.0] para la interfaz común.
             response = await client.messages.create(
                 model=target_model,
                 max_tokens=max_tokens,
-                temperature=temperature,
                 messages=chat_messages,  # type: ignore[arg-type]
                 **system_kwargs,  # type: ignore[arg-type]
             )
@@ -441,8 +440,8 @@ class AnthropicClient(BaseLLMClient):
         config: ModelConfig | dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
         validated_messages, validated_config = self._prepare_request(messages, config)
-        target_model, chat_messages, system_kwargs, temperature, max_tokens = (
-            self._build_payload(validated_messages, validated_config)
+        target_model, chat_messages, system_kwargs, max_tokens = self._build_payload(
+            validated_messages, validated_config
         )
         if self._has_missing_credentials():
             yield self._missing_credentials_message()
@@ -455,7 +454,6 @@ class AnthropicClient(BaseLLMClient):
             async with client.messages.stream(
                 model=target_model,
                 max_tokens=max_tokens,
-                temperature=temperature,
                 messages=chat_messages,  # type: ignore[arg-type]
                 **system_kwargs,  # type: ignore[arg-type]
             ) as stream_resp:

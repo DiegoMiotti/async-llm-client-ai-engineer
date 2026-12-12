@@ -58,8 +58,8 @@ Variables soportadas en `.env`:
 | `LLM_PROVIDER` | Sí | Proveedor activo (`openai` o `anthropic`). | `openai` |
 | `OPENAI_API_KEY` | Si `LLM_PROVIDER=openai` | API key de OpenAI. | `sk-proj-...` |
 | `ANTHROPIC_API_KEY` | Si `LLM_PROVIDER=anthropic` | API key de Anthropic. | `sk-ant-...` |
-| `OPENAI_MODEL` | No | Modelo por defecto para `OpenAIClient`. | `gpt-4o-mini` |
-| `ANTHROPIC_MODEL` | No | Modelo por defecto para `AnthropicClient`. | `claude-haiku-4-5` |
+| `OPENAI_MODEL` | No | Modelo por defecto para `OpenAIClient`. | `gpt-6-luna` |
+| `ANTHROPIC_MODEL` | No | Modelo por defecto para `AnthropicClient`. | `claude-haiku-5-5` |
 
 Para cambiar de proveedor sin tocar el código, modifica `LLM_PROVIDER=anthropic` (u `openai`) en `.env`.
 
@@ -90,5 +90,5 @@ El script:
 ## Decisiones de diseño
 
 - **Asincronía real sin bloqueo del Event Loop**: Se utilizan exclusivamente `AsyncOpenAI`, `AsyncAnthropic` y `await asyncio.sleep(...)` para backoff entre reintentos (nunca `time.sleep` ni clientes síncronos).
-- **Interfaz homogénea entre proveedores**: `AnthropicClient` extrae automáticamente los mensajes con `role="system"` al parámetro superior `system` de la API de Messages y acota `temperature` a `1.0` cuando `ModelConfig.temperature` supera `1.0`, manteniendo la misma interfaz `BaseLLMClient` que `OpenAIClient`.
+- **Interfaz homogénea entre proveedores**: `AnthropicClient` extrae automáticamente los mensajes con `role="system"` al parámetro superior `system` de la API de Messages y omite `temperature` para mantener compatibilidad con modelos recientes como `claude-haiku-5-5` (mientras `ModelConfig` continúa validando `temperature` entre `0.0` y `2.0`), preservando la misma interfaz `BaseLLMClient` que `OpenAIClient`.
 - **Resiliencia ante errores y streaming seguro**: Los errores de autenticación (`401`), permisos (`403`), límite de tasa (`429`), timeout y red se capturan y devuelven mensajes controlados sin interrumpir el loop principal. En `stream()`, solo se reintenta si todavía no se emitió ningún token para evitar duplicar texto parcial.

@@ -178,7 +178,7 @@ class TestOpenAIClient(unittest.IsolatedAsyncioTestCase):
         with patch("clients.AsyncOpenAI", return_value=mock_sdk):
             client = OpenAIClient(
                 api_key="sk-test",
-                model="gpt-4o-mini",
+                model="gpt-6-luna",
                 max_retries=max_retries,
                 retry_base_delay=0.0,
             )
@@ -196,7 +196,7 @@ class TestOpenAIClient(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result, "La entropía mide el desorden.")
         create_mock.assert_awaited_once_with(
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             messages=[{"role": "user", "content": "¿Qué es la entropía?"}],
             temperature=0.3,
             max_completion_tokens=200,
@@ -322,7 +322,7 @@ class TestOpenAIClient(unittest.IsolatedAsyncioTestCase):
 
 
 class TestAnthropicClient(unittest.IsolatedAsyncioTestCase):
-    """Pruebas asíncronas para `AnthropicClient` (normal, streaming, clamping y errores)."""
+    """Pruebas asíncronas para `AnthropicClient` (normal, streaming, system y errores)."""
 
     def _build_client_with_mock_sdk(
         self,
@@ -337,13 +337,13 @@ class TestAnthropicClient(unittest.IsolatedAsyncioTestCase):
         with patch("clients.AsyncAnthropic", return_value=mock_sdk):
             client = AnthropicClient(
                 api_key="sk-ant-test",
-                model="claude-haiku-4-5",
+                model="claude-haiku-5-5",
                 max_retries=max_retries,
                 retry_base_delay=0.0,
             )
         return client, create_mock, stream_mock
 
-    async def test_generate_extracts_system_and_clamps_temperature(self) -> None:
+    async def test_generate_extracts_system_and_omits_temperature(self) -> None:
         client, create_mock, _ = self._build_client_with_mock_sdk()
         create_mock.return_value = SimpleNamespace(
             content=[SimpleNamespace(type="text", text="Respuesta de Claude.")]
@@ -358,9 +358,8 @@ class TestAnthropicClient(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, "Respuesta de Claude.")
         create_mock.assert_awaited_once_with(
-            model="claude-haiku-4-5",
+            model="claude-haiku-5-5",
             max_tokens=150,
-            temperature=1.0,
             messages=[{"role": "user", "content": "¿Qué es la entropía?"}],
             system="Instrucción 1\n\nInstrucción 2",
         )
