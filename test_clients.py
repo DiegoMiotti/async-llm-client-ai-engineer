@@ -199,7 +199,7 @@ class TestOpenAIClient(unittest.IsolatedAsyncioTestCase):
             model="gpt-4o-mini",
             messages=[{"role": "user", "content": "¿Qué es la entropía?"}],
             temperature=0.3,
-            max_tokens=200,
+            max_completion_tokens=200,
             stream=False,
         )
 

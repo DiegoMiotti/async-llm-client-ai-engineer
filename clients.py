@@ -270,7 +270,7 @@ class OpenAIClient(BaseLLMClient):
                 model=target_model,
                 messages=payload_messages,  # type: ignore[arg-type]
                 temperature=cfg.temperature,
-                max_tokens=cfg.max_tokens,
+                max_completion_tokens=cfg.max_tokens,
                 stream=False,
             )
             if not response.choices:
@@ -299,7 +299,7 @@ class OpenAIClient(BaseLLMClient):
                 model=target_model,
                 messages=payload_messages,  # type: ignore[arg-type]
                 temperature=cfg.temperature,
-                max_tokens=cfg.max_tokens,
+                max_completion_tokens=cfg.max_tokens,
                 stream=True,
             )
             try:
