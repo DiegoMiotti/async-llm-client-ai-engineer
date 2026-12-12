@@ -9,3 +9,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .DS_Store
+
+# Visual Studio Code
+.vscode/
+*.code-workspace
