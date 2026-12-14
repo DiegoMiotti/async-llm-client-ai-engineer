@@ -11,12 +11,14 @@ from typing import Any
 import anthropic
 import openai
 from anthropic import AsyncAnthropic
+from anthropic.types import MessageParam
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 try:
     import httpx2 as httpx_client_lib
 except ImportError:  # pragma: no cover - respaldo si se usa httpx estándar
-    import httpx as httpx_client_lib  # type: ignore[no-redef]
+    import httpx as httpx_client_lib  # type: ignore[import-not-found, no-redef]
 
 from schemas import ChatMessage, ModelConfig
 
@@ -44,8 +46,10 @@ def _classify_provider_error(
     if isinstance(exc, auth_types):
         return (
             False,
-            f"[Error de autenticación - {provider}] API Key inválida o no configurada. "
-            f"Verifica {env_var} en .env.",
+            (
+                f"[Error de autenticación - {provider}] API Key inválida o no configurada. "
+                f"Verifica {env_var} en .env."
+            ),
         )
 
     if isinstance(exc, permission_types):
@@ -59,15 +63,19 @@ def _classify_provider_error(
         is_hard_quota = "insufficient_quota" in error_text
         return (
             not is_hard_quota,
-            f"[Error de límite de tasa - {provider}] "
-            f"Se alcanzó el límite de peticiones o cuota (429): {exc}",
+            (
+                f"[Error de límite de tasa - {provider}] "
+                f"Se alcanzó el límite de peticiones o cuota (429): {exc}"
+            ),
         )
 
     if isinstance(exc, timeout_types):
         return (
             True,
-            f"[Error de red/timeout - {provider}] "
-            f"Tiempo de espera agotado al contactar a {provider}: {exc}",
+            (
+                f"[Error de red/timeout - {provider}] "
+                f"Tiempo de espera agotado al contactar a {provider}: {exc}"
+            ),
         )
 
     if isinstance(exc, connection_types):
@@ -146,7 +154,7 @@ class BaseLLMClient(ABC):
         for attempt in range(self.max_retries + 1):
             try:
                 return await operation()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 retryable, message = classifier(exc)
                 if retryable and attempt < self.max_retries:
                     await asyncio.sleep(self.retry_base_delay * (2**attempt))
@@ -168,7 +176,7 @@ class BaseLLMClient(ABC):
                         yielded_any = True
                         yield token
                 return
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 retryable, message = classifier(exc)
                 if retryable and not yielded_any and attempt < self.max_retries:
                     await asyncio.sleep(self.retry_base_delay * (2**attempt))
@@ -244,11 +252,16 @@ class OpenAIClient(BaseLLMClient):
         self,
         validated_messages: list[ChatMessage],
         validated_config: ModelConfig,
-    ) -> tuple[str, list[dict[str, str]], ModelConfig]:
+    ) -> tuple[str, list[ChatCompletionMessageParam], ModelConfig]:
         target_model = validated_config.model or self.model
-        payload_messages = [
-            {"role": msg.role, "content": msg.content} for msg in validated_messages
-        ]
+        payload_messages: list[ChatCompletionMessageParam] = []
+        for msg in validated_messages:
+            if msg.role == "system":
+                payload_messages.append({"role": "system", "content": msg.content})
+            elif msg.role == "user":
+                payload_messages.append({"role": "user", "content": msg.content})
+            else:
+                payload_messages.append({"role": "assistant", "content": msg.content})
         return target_model, payload_messages, validated_config
 
     async def generate(
@@ -268,7 +281,7 @@ class OpenAIClient(BaseLLMClient):
         async def _call() -> str:
             response = await client.chat.completions.create(
                 model=target_model,
-                messages=payload_messages,  # type: ignore[arg-type]
+                messages=payload_messages,
                 temperature=cfg.temperature,
                 max_completion_tokens=cfg.max_tokens,
                 stream=False,
@@ -297,7 +310,7 @@ class OpenAIClient(BaseLLMClient):
         async def _iter_tokens() -> AsyncIterator[str]:
             stream_resp = await client.chat.completions.create(
                 model=target_model,
-                messages=payload_messages,  # type: ignore[arg-type]
+                messages=payload_messages,
                 temperature=cfg.temperature,
                 max_completion_tokens=cfg.max_tokens,
                 stream=True,
@@ -379,25 +392,26 @@ class AnthropicClient(BaseLLMClient):
         self,
         validated_messages: list[ChatMessage],
         validated_config: ModelConfig,
-    ) -> tuple[str, list[dict[str, str]], dict[str, str], int]:
+    ) -> tuple[str, list[MessageParam], str | None, int]:
         """Adapta mensajes `system` y omite `temperature` por compatibilidad con Anthropic."""
         system_parts = [msg.content for msg in validated_messages if msg.role == "system"]
-        chat_messages = [
-            {"role": msg.role, "content": msg.content}
-            for msg in validated_messages
-            if msg.role != "system"
-        ]
+        chat_messages: list[MessageParam] = []
+        for msg in validated_messages:
+            if msg.role == "user":
+                chat_messages.append({"role": "user", "content": msg.content})
+            elif msg.role == "assistant":
+                chat_messages.append({"role": "assistant", "content": msg.content})
         if not chat_messages:
             raise ValueError(
                 "Se requiere al menos un mensaje con rol 'user' o 'assistant' para Anthropic."
             )
 
         target_model = validated_config.model or self.model
-        system_kwargs = {"system": "\n\n".join(system_parts)} if system_parts else {}
+        system_prompt = "\n\n".join(system_parts) if system_parts else None
         return (
             target_model,
             chat_messages,
-            system_kwargs,
+            system_prompt,
             validated_config.max_tokens,
         )
 
@@ -407,7 +421,7 @@ class AnthropicClient(BaseLLMClient):
         config: ModelConfig | dict[str, Any] | None = None,
     ) -> str:
         validated_messages, validated_config = self._prepare_request(messages, config)
-        target_model, chat_messages, system_kwargs, max_tokens = self._build_payload(
+        target_model, chat_messages, system_prompt, max_tokens = self._build_payload(
             validated_messages, validated_config
         )
         if self._has_missing_credentials():
@@ -419,12 +433,19 @@ class AnthropicClient(BaseLLMClient):
         async def _call() -> str:
             # Modelos actuales de Anthropic (p. ej. claude-haiku-5-5) rechazan `temperature` (HTTP 400);
             # ModelConfig sigue validando `temperature` en [0.0, 2.0] para la interfaz común.
-            response = await client.messages.create(
-                model=target_model,
-                max_tokens=max_tokens,
-                messages=chat_messages,  # type: ignore[arg-type]
-                **system_kwargs,  # type: ignore[arg-type]
-            )
+            if system_prompt is not None:
+                response = await client.messages.create(
+                    model=target_model,
+                    max_tokens=max_tokens,
+                    messages=chat_messages,
+                    system=system_prompt,
+                )
+            else:
+                response = await client.messages.create(
+                    model=target_model,
+                    max_tokens=max_tokens,
+                    messages=chat_messages,
+                )
             parts = [
                 text
                 for block in response.content
@@ -440,7 +461,7 @@ class AnthropicClient(BaseLLMClient):
         config: ModelConfig | dict[str, Any] | None = None,
     ) -> AsyncIterator[str]:
         validated_messages, validated_config = self._prepare_request(messages, config)
-        target_model, chat_messages, system_kwargs, max_tokens = self._build_payload(
+        target_model, chat_messages, system_prompt, max_tokens = self._build_payload(
             validated_messages, validated_config
         )
         if self._has_missing_credentials():
@@ -451,12 +472,21 @@ class AnthropicClient(BaseLLMClient):
         assert client is not None
 
         async def _iter_tokens() -> AsyncIterator[str]:
-            async with client.messages.stream(
-                model=target_model,
-                max_tokens=max_tokens,
-                messages=chat_messages,  # type: ignore[arg-type]
-                **system_kwargs,  # type: ignore[arg-type]
-            ) as stream_resp:
+            stream_ctx = (
+                client.messages.stream(
+                    model=target_model,
+                    max_tokens=max_tokens,
+                    messages=chat_messages,
+                    system=system_prompt,
+                )
+                if system_prompt is not None
+                else client.messages.stream(
+                    model=target_model,
+                    max_tokens=max_tokens,
+                    messages=chat_messages,
+                )
+            )
+            async with stream_ctx as stream_resp:
                 async for text in stream_resp.text_stream:
                     if text:
                         yield text

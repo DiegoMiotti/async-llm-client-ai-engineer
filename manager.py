@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import AsyncIterator, Callable, Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 from dotenv import load_dotenv
 
@@ -26,7 +26,7 @@ class _ClassOrInstanceMethod:
 class AsyncLLMManager:
     """Fábrica y gestor de proveedores LLM basado en `LLM_PROVIDER`."""
 
-    _PROVIDERS: dict[str, type[BaseLLMClient]] = {
+    _PROVIDERS: ClassVar[dict[str, type[BaseLLMClient]]] = {
         "openai": OpenAIClient,
         "anthropic": AnthropicClient,
     }

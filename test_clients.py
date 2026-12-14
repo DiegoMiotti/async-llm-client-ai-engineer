@@ -5,8 +5,10 @@ from __future__ import annotations
 import ast
 import os
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import anthropic
@@ -32,12 +34,12 @@ def _make_httpx_response(
     return httpx2.Response(status_code=status_code, request=_make_httpx_request(url))
 
 
-async def _async_iter_from(items: list[object]):
+async def _async_iter_from(items: Sequence[object]):
     for item in items:
         yield item
 
 
-async def _failing_async_iter(items: list[object], exc: BaseException):
+async def _failing_async_iter(items: Sequence[object], exc: BaseException):
     for item in items:
         yield item
     raise exc
@@ -50,7 +52,7 @@ class _AnthropicStreamContext:
         self._tokens = tokens
         self._error = error
 
-    async def __aenter__(self) -> _AnthropicStreamContext:
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb) -> bool:

@@ -47,8 +47,16 @@ pip install -r requirements.txt
 
 Copia `.env.example` a `.env` y completa tus credenciales:
 
+**Windows (PowerShell):**
+
 ```powershell
 Copy-Item .env.example .env
+```
+
+**Linux / macOS (Bash/Zsh):**
+
+```bash
+cp .env.example .env
 ```
 
 Variables soportadas en `.env`:
@@ -69,8 +77,16 @@ Para cambiar de proveedor sin tocar el código, modifica `LLM_PROVIDER=anthropic
 
 ### Script de validación (`main.py`)
 
+**Windows (PowerShell):**
+
 ```powershell
 .\.venv\Scripts\python.exe main.py
+```
+
+**Linux / macOS (Bash/Zsh):**
+
+```bash
+.venv/bin/python main.py
 ```
 
 El script:
@@ -81,8 +97,16 @@ El script:
 
 ### Pruebas unitarias (`test_clients.py`)
 
+**Windows (PowerShell):**
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v test_clients.py
+```
+
+**Linux / macOS (Bash/Zsh):**
+
+```bash
+.venv/bin/python -m unittest -v test_clients.py
 ```
 
 ---
